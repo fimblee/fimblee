@@ -1,0 +1,127 @@
+name: factory-gate
+
+# Deterministic merge gate (no LLM). Required by the "Protect main" ruleset.
+# Fails unless: the factory is not paused, no needs-human escalation is open, fix rounds are within the cap,
+# code scanning finished with no open High/Critical alerts, and risk:high PRs have a human approval on the head SHA.
+# Labels are always read from the API (not the event payload), so re-runs see current state.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: factory-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  factory-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      checks: read
+      security-events: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MAX_FIX_ROUNDS: "2"
+          FACTORY_APPROVERS: ${{ vars.FACTORY_APPROVERS || 'bas' }}
+          CODE_SCANNING_CHECK_PREFIX: "Analyze ("
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const maxFixRounds = Number(process.env.MAX_FIX_ROUNDS);
+            const approvers = process.env.FACTORY_APPROVERS.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            const failures = [];
+
+            // Which PR(s) is this run about?
+            let prNumber, scanRef, scanSha;
+            if (context.eventName === 'merge_group') {
+              const m = /\/pr-(\d+)-[0-9a-f]+$/.exec(context.payload.merge_group.head_ref);
+              if (!m) throw new Error(`Cannot find PR number in ${context.payload.merge_group.head_ref}`);
+              prNumber = Number(m[1]);
+              scanRef = context.payload.merge_group.head_ref;
+              scanSha = context.payload.merge_group.head_sha;
+            } else {
+              prNumber = context.payload.pull_request.number;
+              scanRef = `refs/pull/${prNumber}/merge`;
+            }
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            const headSha = pr.head.sha;
+            scanSha = scanSha || headSha;
+            const prLabels = pr.labels.map(l => l.name);
+            core.info(`PR #${prNumber} head ${headSha} labels: ${prLabels.join(', ') || '(none)'}`);
+
+            // 1. Pause: factory:pause on ANY open issue or PR pauses the whole factory.
+            const paused = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'factory:pause', per_page: 5 });
+            if (paused.data.length > 0) {
+              failures.push(`Factory is paused (factory:pause on ${paused.data.map(i => '#' + i.number).join(', ')}).`);
+            }
+
+            // 2. Escalation: needs-human on the PR or on any issue it closes.
+            if (prLabels.includes('needs-human')) failures.push('PR is labeled needs-human.');
+            const linked = await github.graphql(
+              `query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){
+                 closingIssuesReferences(first:10){nodes{number labels(first:30){nodes{name}}}}}}}`,
+              { owner, repo, n: prNumber });
+            for (const issue of linked.repository.pullRequest.closingIssuesReferences.nodes) {
+              if (issue.labels.nodes.some(l => l.name === 'needs-human')) failures.push(`Linked issue #${issue.number} is labeled needs-human.`);
+            }
+
+            // Reviews: human approvals on the current head SHA.
+            const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
+            const latestByUser = new Map();
+            for (const r of reviews) if (r.user && r.user.type === 'User') latestByUser.set(r.user.login.toLowerCase(), r);
+            const humanApprovedHead = [...latestByUser.values()].some(r => r.state === 'APPROVED' && r.commit_id === headSha);
+            const approverApprovedHead = [...latestByUser.entries()].some(([login, r]) =>
+              approvers.includes(login) && r.state === 'APPROVED' && r.commit_id === headSha);
+
+            // 3. Fix-round cap: count every time needs-fix was applied. A factory approver approving the head SHA takes over.
+            const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, { owner, repo, issue_number: prNumber, per_page: 100 });
+            const fixRounds = timeline.filter(e => e.event === 'labeled' && e.label && e.label.name === 'needs-fix').length;
+            core.info(`Fix rounds used: ${fixRounds}/${maxFixRounds}`);
+            if (fixRounds > maxFixRounds && !approverApprovedHead) {
+              failures.push(`Fix rounds (${fixRounds}) exceed the cap of ${maxFixRounds}; a factory approver must take over.`);
+            }
+
+            // 4. Code scanning: wait for CodeQL on this SHA, then fail closed on missing analysis or open High/Critical alerts.
+            const deadline = Date.now() + 20 * 60 * 1000;
+            let scanRuns = [];
+            while (true) {
+              const { data } = await github.rest.checks.listForRef({ owner, repo, ref: scanSha, per_page: 100 });
+              scanRuns = data.check_runs.filter(c => c.name.startsWith(process.env.CODE_SCANNING_CHECK_PREFIX));
+              if (scanRuns.length > 0 && scanRuns.every(c => c.status === 'completed')) break;
+              if (Date.now() > deadline) break;
+              core.info(`Waiting for code scanning (${scanRuns.length} run(s) found)...`);
+              await new Promise(r => setTimeout(r, 20000));
+            }
+            if (scanRuns.length === 0 || scanRuns.some(c => c.status !== 'completed')) {
+              failures.push('Code scanning did not complete for this commit.');
+            } else if (scanRuns.some(c => c.conclusion !== 'success' && c.conclusion !== 'neutral')) {
+              failures.push('Code scanning failed for this commit.');
+            } else {
+              const alerts = await github.paginate(github.rest.codeScanning.listAlertsForRepo, { owner, repo, ref: scanRef, state: 'open', per_page: 100 });
+              const severe = alerts.filter(a => ['high', 'critical'].includes(a.rule.security_severity_level) || a.rule.severity === 'error');
+              if (severe.length > 0) failures.push(`${severe.length} open High/Critical code scanning alert(s): ${severe.map(a => a.html_url).join(' ')}`);
+            }
+
+            // 5. risk:high needs a human approval on the current head SHA (stale approvals do not count).
+            if (prLabels.includes('risk:high') && !humanApprovedHead) {
+              failures.push('risk:high PR needs a human approval on the current head commit.');
+            }
+
+            if (failures.length) {
+              core.summary.addHeading('factory-gate: blocked').addList(failures);
+              await core.summary.write();
+              core.setFailed(failures.join('\n'));
+            } else {
+              core.summary.addHeading('factory-gate: open').addRaw(`PR #${prNumber} at ${headSha} passed all checks.`);
+              await core.summary.write();
+            }
