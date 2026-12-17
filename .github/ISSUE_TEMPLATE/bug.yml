@@ -1,0 +1,39 @@
+name: Bug
+description: Something behaves differently from the lesson spec or the docs.
+labels: ["bug", "needs-spec"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the language (EN or NL), the lesson and step, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+      description: Link the spec or doc that defines the expected behavior if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: dropdown
+    id: languages
+    attributes:
+      label: Languages affected
+      multiple: true
+      options:
+        - English
+        - Dutch
+        - Not sure
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Please don't include any personal information about students.
