@@ -5,7 +5,7 @@ Fimblee is a free, open-source programming curriculum for beginners aged 13–16
 The pilot asks three separate questions: Can beginners learn from the **curriculum**? Does a **custom player** help them learn? Can a **human-supervised AI software factory** produce and maintain bilingual lessons affordably without lowering quality? The pilot has no student accounts, analytics, or live AI tutor.
 
 - [Project charter and pre-code handoff](CHARTER.md)
-- [“Hello, Fimblee!” shared lesson spec](curriculum/hello-fimblee-spec.md)
+- [Pilot curriculum: shared specs, bilingual scripts, and facilitator checklist](curriculum/README.md)
 - [How the supervised AI factory works](docs/factory/README.md)
 
 ## Licensing
