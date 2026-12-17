@@ -6,6 +6,7 @@ The pilot asks three separate questions: Can beginners learn from the **curricul
 
 - [Project charter and pre-code handoff](CHARTER.md)
 - [“Hello, Fimblee!” shared lesson spec](curriculum/hello-fimblee-spec.md)
+- [How the supervised AI factory works](docs/factory/README.md)
 
 ## Licensing
 
