@@ -1,0 +1,85 @@
+name: factory-build
+
+# Supervised build trigger. A factory approver applies `ready-to-build`; this workflow checks the guards
+# and assigns the Copilot cloud agent (custom agent `builder`) to the issue. A human still merges.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: factory-build-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.label.name == 'ready-to-build'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Check guards
+        id: guard
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FACTORY_APPROVERS: ${{ vars.FACTORY_APPROVERS || 'bas' }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.issue.number;
+            const sender = context.payload.sender.login.toLowerCase();
+            const approvers = process.env.FACTORY_APPROVERS.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+
+            const refuse = async (message, extraLabels = []) => {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number, name: 'ready-to-build' }).catch(() => {});
+              if (extraLabels.length) await github.rest.issues.addLabels({ owner, repo, issue_number, labels: extraLabels });
+              await github.rest.issues.createComment({ owner, repo, issue_number, body: `**factory-build:** ${message}` });
+              core.notice(message);
+              core.setOutput('go', 'false');
+            };
+
+            if (!approvers.includes(sender)) {
+              return refuse(`@${context.payload.sender.login} is not a factory approver, so \`ready-to-build\` was removed.`);
+            }
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
+            const labels = issue.labels.map(l => l.name);
+            const paused = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'factory:pause', per_page: 1 });
+            if (paused.data.length) return refuse('The factory is paused (`factory:pause`). Re-apply `ready-to-build` after it resumes.');
+            if (labels.includes('needs-human')) return refuse('This issue has `needs-human`. Resolve it first.');
+            if (issue.assignees.some(a => a.login.toLowerCase().startsWith('copilot'))) return refuse('Copilot is already assigned to this issue.');
+            if (labels.includes('risk:high')) {
+              return refuse('`risk:high` work is not built by agents. A human authors it, or approves an agent-prepared proposal line by line.', ['needs-human']);
+            }
+            if (!labels.includes('risk:low') && !labels.includes('risk:medium')) {
+              return refuse('Add a risk label (`risk:low` or `risk:medium`) before `ready-to-build`.');
+            }
+            core.setOutput('go', 'true');
+
+      - name: Assign Copilot cloud agent (builder)
+        if: steps.guard.outputs.go == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          HAS_TOKEN: ${{ secrets.FACTORY_AGENT_TOKEN != '' }}
+        with:
+          # Must be a user token (the factory machine user). GITHUB_TOKEN cannot assign Copilot.
+          github-token: ${{ secrets.FACTORY_AGENT_TOKEN || github.token }}
+          script: |
+            if (process.env.HAS_TOKEN !== 'true') {
+              core.setFailed('Secret FACTORY_AGENT_TOKEN is not set. See docs/factory/runbook.md#one-off-setup.');
+              return;
+            }
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.issue.number;
+            await github.request('POST /repos/{owner}/{repo}/issues/{issue_number}/assignees', {
+              owner, repo, issue_number,
+              assignees: ['copilot-swe-agent[bot]'],
+              agent_assignment: {
+                target_repo: `${owner}/${repo}`,
+                base_branch: context.payload.repository.default_branch,
+                custom_agent: 'builder',
+                custom_instructions: `Build issue #${issue_number}. Follow .github/agents/builder.agent.md and AGENTS.md.`,
+              },
+            });
+            core.notice(`Assigned the Copilot cloud agent (builder) to #${issue_number}.`);
