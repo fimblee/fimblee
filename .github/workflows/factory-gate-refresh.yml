@@ -6,6 +6,10 @@ name: factory-gate-refresh
 on:
   issues:
     types: [labeled, unlabeled]
+  # Labels on PRs arrive as pull request events. pull_request_target runs from the base branch;
+  # this workflow never checks out PR code.
+  pull_request_target:
+    types: [labeled, unlabeled]
 
 permissions: {}
 

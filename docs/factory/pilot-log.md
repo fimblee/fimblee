@@ -40,3 +40,5 @@ Run the first three work items through Build and Fix with a human approving each
 |---|---|---|
 | | Ruleset bypass for repository admins in pull request mode (single maintainer). Remove when a second reviewer joins. | |
 | | No merge queue, auto-merge or Copilot approvals during the pilot. | |
+| | Known limit: `factory-gate` runs from the PR's own workflow code, so a PR could edit it. Backstops are the gate's protected-path check, CODEOWNERS on `.github/` and the human merge. Follow-up: report the verdict from a `pull_request_target` run as a commit status before any autonomous merge. | |
+| | Known limit: admin bypass (above) also skips `factory-gate`, so check pause and `needs-human` before using it. | |
