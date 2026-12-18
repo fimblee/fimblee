@@ -1,17 +1,15 @@
 name: factory-gate
 
 # Deterministic merge gate (no LLM). Required by the "Protect main" ruleset.
-# Fails unless: code scanning finished with no open High/Critical alerts, fix rounds are within the cap, risk:high PRs
-# have a human approval and protected-path PRs an approver approval on the head SHA, the factory is not paused and
-# no needs-human escalation is open.
-# Known limit: this workflow runs from the PR's own code, so a PR could edit it; CODEOWNERS review of .github/ is the backstop.
+# Fails unless code scanning finished cleanly and the factory is not paused or escalated.
+# The ruleset separately requires the trusted `factory-signoff` status on every PR head.
+# Known limit: this workflow runs from the PR's own code, so a PR could edit it. The separate trusted
+# `factory-signoff` check is required by the ruleset and cannot be changed by the PR.
 # Labels are always read from the API (not the event payload), so re-runs see current state.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
   merge_group:
 
 permissions: {}
@@ -33,14 +31,10 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          MAX_FIX_ROUNDS: "2"
-          FACTORY_APPROVERS: ${{ vars.FACTORY_APPROVERS || 'bas' }}
           CODE_SCANNING_CHECK_PREFIX: "Analyze ("
         with:
           script: |
             const { owner, repo } = context.repo;
-            const maxFixRounds = Number(process.env.MAX_FIX_ROUNDS);
-            const approvers = process.env.FACTORY_APPROVERS.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
             const failures = [];
 
             // Which PR(s) is this run about?
@@ -86,42 +80,7 @@ jobs:
             const prLabels = pr.labels.map(l => l.name);
             core.info(`PR #${prNumber} head ${headSha} labels: ${prLabels.join(', ') || '(none)'}`);
 
-            // Reviews: latest approval-relevant review per human on the current head SHA.
-            // COMMENTED/PENDING reviews do not change approval state, so they are ignored.
-            const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
-            const latestByUser = new Map();
-            for (const r of reviews) {
-              if (!r.user || r.user.type !== 'User') continue;
-              if (!['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
-              latestByUser.set(r.user.login.toLowerCase(), r);
-            }
-            const humanApprovedHead = [...latestByUser.values()].some(r => r.state === 'APPROVED' && r.commit_id === headSha);
-            const approverApprovedHead = [...latestByUser.entries()].some(([login, r]) =>
-              approvers.includes(login) && r.state === 'APPROVED' && r.commit_id === headSha);
-
-            // 2. Fix-round cap: count every time needs-fix was applied. A factory approver approving the head SHA takes over.
-            const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, { owner, repo, issue_number: prNumber, per_page: 100 });
-            const fixRounds = timeline.filter(e => e.event === 'labeled' && e.label && e.label.name === 'needs-fix').length;
-            core.info(`Fix rounds used: ${fixRounds}/${maxFixRounds}`);
-            if (fixRounds > maxFixRounds && !approverApprovedHead) {
-              failures.push(`Fix rounds (${fixRounds}) exceed the cap of ${maxFixRounds}; a factory approver must take over.`);
-            }
-
-            // 3. risk:high needs a human approval on the current head SHA (stale approvals do not count).
-            if (prLabels.includes('risk:high') && !humanApprovedHead) {
-              failures.push('risk:high PR needs a human approval on the current head commit.');
-            }
-
-            // 4. Protected paths (docs/factory/README.md#protected-paths) need a factory approver's approval on the head SHA.
-            const protectedPaths = [/^\.github\//, /^AGENTS\.md$/, /^CHARTER\.md$/, /^docs\/factory\//, /^scripts\/factory\//,
-              /^LICENSE$/, /^curriculum\/LICENSE\.md$/, /(^|\/)package(-lock)?\.json$/];
-            const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: prNumber, per_page: 100 });
-            const touched = files.flatMap(f => [f.filename, f.previous_filename]).filter(Boolean).filter(f => protectedPaths.some(re => re.test(f)));
-            if (touched.length && !approverApprovedHead) {
-              failures.push(`Protected paths changed (${touched.join(', ')}); a factory approver must approve the head commit.`);
-            }
-
-            // 5. Pause and escalation, read last so a change during the wait above is not missed.
+            // 2. Pause and escalation, read last so a change during the wait above is not missed.
             //    factory:pause on ANY open issue or PR pauses the whole factory.
             const paused = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'factory:pause', per_page: 5 });
             if (paused.data.length > 0) {

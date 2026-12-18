@@ -7,5 +7,5 @@ Read [AGENTS.md](../AGENTS.md) for the repository map, commands and escalation r
 - Every lesson change must keep English and Dutch behavior identical (see `.github/instructions/curriculum.instructions.md`).
 - Feedback must not rely on color or animation alone.
 - Do not add tracking, accounts, analytics, network calls to third parties or AI features for students.
-- Changes to `.github/**`, `AGENTS.md`, `CODEOWNERS`, `docs/factory/**` and `scripts/factory/**` are protected. Agents propose them; a human approves.
+- Changes to `.github/**`, `AGENTS.md`, `CODEOWNERS`, `docs/factory/**` and `scripts/factory/**` are protected. Agents propose them; @bas reviews and signs off on the exact PR head.
 - When reviewing: flag scope creep beyond the linked issue's acceptance criteria, weakened or deleted tests, and EN/NL mismatches.

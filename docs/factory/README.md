@@ -18,22 +18,22 @@ The repository is public, and Copilot automations run only on private or interna
 flowchart LR
   A[Issue from template] -->|human| B[accepted + risk label]
   B -->|human applies| C[ready-to-build]
-  C -->|factory-build| D[Copilot cloud agent<br/>builder role]
+  C -->|factory-build handoff| D[@bas starts Copilot<br/>builder role]
   D --> E[Draft PR on copilot/*]
   E -->|human marks ready| F[CI + CodeQL + Copilot review<br/>+ factory-gate]
   F -->|findings| G[needs-fix]
   G -->|factory-fix, max 2 rounds| D
   G -->|round 3| H[needs-human]
-  F -->|all green| I[Human approves and merges]
+  F -->|all green + exact-head sign-off| I[@bas merges]
 ```
 
 | Stage | Who does it now | Gate |
 |---|---|---|
 | Triage and spec | Human (agents interactively in the Copilot app or CLI, optional) | Issue template fields (Definition of Ready) |
-| Build | Copilot cloud agent, `builder` custom agent | `factory-build` guards; protected-path hook |
+| Build | @bas manually starts Copilot cloud agent with `builder` prompt | `factory-build` guards and snapshots the approved issue spec |
 | Test | CI, CodeQL | Required checks |
-| Review | Copilot code review (automatic) + human | Ruleset: 1 approval, code owners |
-| Merge | **Human** | Ruleset + `factory-gate` |
+| Review | Copilot code review (automatic) + @bas | Trusted `factory-signoff` check requires an exact-head PR conversation comment |
+| Merge | **@bas** | Ruleset has no bypass; `factory-signoff`, `factory-gate` and CI are required |
 
 Later phases (spec, slice and triage agents, an independent verifier, a spec-conformance judge, auto-merge on low-risk paths, a dispatcher and entropy agents) are added only after the [Factory Definition of Ready](#factory-definition-of-ready) passes and metrics justify them.
 
@@ -44,7 +44,7 @@ Later phases (spec, slice and triage agents, an independent verifier, a spec-con
 | `accepted` | Human | Worth doing now |
 | `needs-spec` | Human or agent | Not yet specific enough to build |
 | `spec-ready` | Human (later: spec agent) | Meets the Definition of Ready |
-| `ready-to-build` | **Human in `FACTORY_APPROVERS` only** | Start the builder. Removed automatically if anyone else sets it |
+| `ready-to-build` | **Human in `FACTORY_APPROVERS` only** | Start the guarded build handoff. Removed automatically if anyone else sets it |
 | `risk:low` / `risk:medium` / `risk:high` | Human (later: cross-checked against paths) | Autonomy tier, see below |
 | `needs-fix` | Human or reviewer | Ask the builder for a fix round (max 2) |
 | `needs-human` | Anyone, including agents | Escalation. Agents stop; `factory-gate` blocks merging |
@@ -57,15 +57,15 @@ Tiers are decided by **paths**, not by the agent's opinion.
 
 | Tier | Paths | Build | Merge |
 |---|---|---|---|
-| Low | `curriculum/**/*.md` copy fixes, `docs/**` (except `docs/factory/**`), tests and fixtures | Agent | Human approves |
-| Medium | Lesson behavior (new steps, outcomes, hints), app code (when it exists) | Agent | Human approves |
-| High | Protected paths (below), licensing, data handling, deployment | **Agents prepare only**; `factory-build` refuses | Human authors or approves line by line |
+| Low | `curriculum/**/*.md` copy fixes, `docs/**` (except `docs/factory/**`), tests and fixtures | Agent | Human signs off |
+| Medium | Lesson behavior (new steps, outcomes, hints), app code (when it exists) | Agent | Human signs off |
+| High | Protected paths (below), licensing, data handling, deployment | **Agents prepare only**; `factory-build` refuses | Human authors or reviews line by line, then signs off |
 
-During the pilot, every tier needs a human merge. The tiers already decide what the builder may start, and later they will decide where autonomy is earned first.
+During the pilot, every tier needs @bas's exact-head sign-off and manual merge. The tiers already decide what the builder may start, and later they will decide where autonomy is earned first.
 
 ## Protected paths
 
-Agents may *propose* changes here (in a comment or a draft PR), but a human must approve them. The builder's `preToolUse` hook denies edits (best effort, because the hook fails open on timeout). CODEOWNERS and the ruleset are the real boundary.
+Agents may *propose* changes here (in a comment or a draft PR), but @bas must sign off on the exact PR head. The builder's `preToolUse` hook denies edits (best effort, because the hook fails open on timeout). The ruleset and trusted `factory-signoff` check are the merge boundary; CODEOWNERS continues to identify ownership but is not configured as a required approval.
 
 - `.github/**` (workflows, agents, hooks, skills, instructions, CODEOWNERS)
 - `AGENTS.md`, `CHARTER.md`
@@ -85,7 +85,7 @@ Any agent that is unsure, needs a protected path changed or has used two fix rou
 |---|---|---|
 | Monitor | Agent sessions, open factory PRs, the `needs-human` queue | Copilot app (sessions, **My work**), Agents tab, `label:needs-human` search |
 | Steer | `@copilot` comments on the PR, edit the issue spec, change labels | Copilot app, CLI or github.com |
-| Validate | Approve and merge every PR, answer `needs-human`, approve factory rule changes | PR review |
+| Validate | Review and sign off on every PR, merge, answer `needs-human`, review factory rule changes | PR conversation comment + merge |
 | Stop | `factory:pause` on the control issue (see [runbook](runbook.md#stop-the-factory)) | github.com |
 
 ## Factory Definition of Ready
@@ -95,6 +95,6 @@ From the kickoff plan. Until every item passes, **a human initiates and reviews 
 - [ ] **Ownership and scope:** the brief, exclusions, risk tiers, protected areas and escalation rules are approved.
 - [ ] **Working example:** a minimal end-to-end lesson is deployed to a test environment, with every line human-reviewed.
 - [ ] **Enforced checks:** short agent instructions, path guidance and three skills exist; tests, lint and architecture checks are required; ownership rules and protected paths are shown to block unapproved changes; code, dependency and secret checks are clean.
-- [ ] **Supervised rehearsal:** 10–20 bounded work items are ready; the first three ran through Build and Fix with a human approving each merge.
+- [ ] **Supervised rehearsal:** 10–20 bounded work items are ready; the first three ran through Build and Fix with @bas reviewing, signing off and merging each PR.
 - [ ] **Stop drill:** the kill switch was exercised and timed, and the restart was demonstrated.
-- [ ] **Cost and evidence:** a dedicated automation identity and spending limit exist; metric definitions are agreed; the first four weeks are frozen as a baseline.
+- [ ] **Cost and evidence:** a dedicated automation identity and spending limit exist; metric definitions are agreed; the first four weeks are frozen as a baseline. **Solo-pilot exception:** @bas uses one account and manually starts Copilot; there is no separate identity or cost boundary, so this item remains incomplete until evidence or an explicitly approved replacement is recorded.

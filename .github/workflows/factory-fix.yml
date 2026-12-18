@@ -1,7 +1,7 @@
 name: factory-fix
 
-# A factory approver applies `needs-fix` to a builder PR. This posts an `@copilot` fix request as the
-# factory machine user (round N of MAX). On the round after the cap it escalates to `needs-human` instead.
+# A factory approver applies `needs-fix` to a builder PR. This posts a copyable fix prompt for @bas
+# to submit manually from their own account (round N of MAX). On the round after the cap it escalates instead.
 # pull_request_target is used so Copilot-authored PRs need no workflow approval; this workflow never checks out PR code.
 
 on:
@@ -58,29 +58,35 @@ jobs:
             core.setOutput('max', String(max));
             core.setOutput('go', 'true');
 
-      - name: Ask Copilot for a fix round
+      - name: Post a copyable fix prompt
         if: steps.guard.outputs.go == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          HAS_TOKEN: ${{ secrets.FACTORY_AGENT_TOKEN != '' }}
           ROUND: ${{ steps.guard.outputs.round }}
           MAX: ${{ steps.guard.outputs.max }}
         with:
-          # Copilot responds only to comments from users with write access, so post as the factory machine user.
-          github-token: ${{ secrets.FACTORY_AGENT_TOKEN || github.token }}
           script: |
-            if (process.env.HAS_TOKEN !== 'true') {
-              core.setFailed('Secret FACTORY_AGENT_TOKEN is not set. See docs/factory/runbook.md#one-off-setup.');
-              return;
-            }
             const { owner, repo } = context.repo;
+            const prompt = [
+              `Fix round ${process.env.ROUND} of ${process.env.MAX}.`,
+              'Address every unresolved review comment and every failing check on this pull request.',
+              'Stay within the linked issue\'s affected paths and follow `.github/agents/builder.agent.md`.',
+              'If you cannot fix something within scope, explain why, add `needs-human` and stop.',
+            ].join('\n');
+            const escapedPrompt = prompt.replace(/[&<>@]/g, character => ({
+              '&': '&amp;', '<': '&lt;', '>': '&gt;', '@': '&#64;',
+            })[character]);
             await github.rest.issues.createComment({
               owner, repo, issue_number: context.payload.pull_request.number,
               body: [
-                `@copilot Fix round ${process.env.ROUND} of ${process.env.MAX}.`,
-                'Address every unresolved review comment and every failing check on this pull request.',
-                'Stay within the linked issue\'s affected paths and follow `.github/agents/builder.agent.md`.',
-                'If you cannot fix something within scope, explain why, add `needs-human` and stop.',
+                '**factory-fix: guarded handoff ready.** This workflow does not prompt Copilot automatically.',
+                'Review this request, then copy it into a new PR comment beginning with `@copilot` from your own account.',
+                '',
+                '<details><summary>Copyable fix request</summary>',
+                '',
+                `<pre>${escapedPrompt}</pre>`,
+                '',
+                '</details>',
               ].join('\n'),
             });
 
