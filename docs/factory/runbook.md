@@ -37,7 +37,7 @@ After reviewing the diff and checks, add a PR conversation comment containing on
 
 ## Ask for a fix
 
-Add `needs-fix` to the PR. `factory-fix` checks the guards, posts a copyable fix prompt, and clears the label so you can re-apply it for the next round. Submit the prompt yourself as an `@copilot` comment. Only posted handoffs count toward the two-round cap. Once the cap is reached, the next eligible request adds `needs-human` instead. Resolve `needs-human` before requesting any further handoff.
+Add `needs-fix` to the PR. `factory-fix` checks the guards, posts a copyable fix prompt, and clears the label so you can re-apply it for the next round. Submit the prompt yourself as an `@copilot` comment. Only posted handoffs count toward the two-round cap. Once the cap is reached, the next eligible request adds `needs-human` instead. Resolve `needs-human` on the PR and any issue it closes before requesting another handoff.
 
 ## Merge
 

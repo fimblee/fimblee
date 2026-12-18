@@ -52,6 +52,34 @@ jobs:
               await removeFixLabel();
               return say('Resolve `needs-human` before re-applying `needs-fix`.');
             }
+
+            let cursor = null;
+            do {
+              const { repository } = await github.graphql(`
+                query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      closingIssuesReferences(first: 100, after: $cursor) {
+                        nodes { number url repository { name owner { login } } }
+                        pageInfo { hasNextPage endCursor }
+                      }
+                    }
+                  }
+                }`, { owner, repo, number: issue_number, cursor });
+              const linked = repository.pullRequest.closingIssuesReferences;
+              for (const issue of linked.nodes) {
+                const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+                  owner: issue.repository.owner.login, repo: issue.repository.name,
+                  issue_number: issue.number, per_page: 100
+                });
+                if (labels.some(label => label.name === 'needs-human')) {
+                  await removeFixLabel();
+                  return say(`Resolve \`needs-human\` on [linked issue #${issue.number}](${issue.url}) before re-applying \`needs-fix\`.`);
+                }
+              }
+              cursor = linked.pageInfo.hasNextPage ? linked.pageInfo.endCursor : null;
+            } while (cursor);
+
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
             const posted = new Set();
             for (const comment of comments) {

@@ -5,7 +5,9 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 export const PROTECTED = [
   /^\.github\//,
@@ -24,8 +26,8 @@ const WRITE_HINTS = /(>|\btee\b|\bsed\s+-i|\bmv\b|\brm\b|\bcp\b|\btruncate\b|\bc
 
 export function isProtected(filePath, cwd) {
   if (!filePath) return false;
-  const rel = path.isAbsolute(filePath) ? path.relative(cwd, filePath) : path.normalize(filePath);
-  if (rel.startsWith('..')) return false;
+  const rel = path.relative(REPO_ROOT, path.resolve(cwd, filePath));
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false;
   const posix = rel.split(path.sep).join('/');
   return PROTECTED.some(re => re.test(posix));
 }

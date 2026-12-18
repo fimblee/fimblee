@@ -1,20 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decide } from './protect-paths.mjs';
 
-const cwd = '/workspace';
+const cwd = fileURLToPath(new URL('../../', import.meta.url));
 const env = {};
 
 test('denies edits to protected files, relative and absolute', () => {
-  for (const p of ['.github/workflows/ci.yml', 'AGENTS.md', '/workspace/docs/factory/README.md', 'curriculum/LICENSE.md', 'package.json']) {
+  for (const p of ['.github/workflows/ci.yml', 'AGENTS.md', path.join(cwd, 'docs/factory/README.md'), 'curriculum/LICENSE.md', 'package.json']) {
     const d = decide({ toolName: 'edit', toolArgs: { path: p }, cwd }, env);
     assert.equal(d?.permissionDecision, 'deny', p);
   }
 });
 
+test('uses repository-relative protection from a nested working directory', () => {
+  const nestedCwd = path.join(cwd, 'curriculum');
+  for (const target of ['../AGENTS.md', path.join(cwd, 'AGENTS.md'), 'LICENSE.md']) {
+    const d = decide({ toolName: 'edit', toolArgs: { path: target }, cwd: nestedCwd }, env);
+    assert.equal(d?.permissionDecision, 'deny', target);
+  }
+  assert.equal(decide({ toolName: 'create', toolArgs: { path: 'lesson-2.md' }, cwd: nestedCwd }, env), null);
+});
+
 test('allows edits to lesson files', () => {
   assert.equal(decide({ toolName: 'create', toolArgs: { path: 'curriculum/lesson-2.md' }, cwd }, env), null);
-  assert.equal(decide({ toolName: 'edit', toolArgs: JSON.stringify({ path: '/workspace/curriculum/hello-fimblee-spec.md' }), cwd }, env), null);
+  assert.equal(decide({ toolName: 'edit', toolArgs: JSON.stringify({ path: path.join(cwd, 'curriculum/hello-fimblee-spec.md') }), cwd }, env), null);
 });
 
 test('denies shell writes to protected paths but allows reads', () => {
