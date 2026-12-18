@@ -34,8 +34,7 @@
           { "context": "workflows", "integration_id": 15368 },
           { "context": "Analyze (actions)", "integration_id": 15368 },
           { "context": "dependency-review", "integration_id": 15368 },
-          { "context": "factory-gate", "integration_id": 15368 },
-          { "context": "factory-signoff", "integration_id": 15368 }
+          { "context": "factory-gate", "integration_id": 15368 }
         ]
       }
     },

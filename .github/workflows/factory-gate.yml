@@ -2,9 +2,8 @@ name: factory-gate
 
 # Deterministic merge gate (no LLM). Required by the "Protect main" ruleset.
 # Fails unless code scanning finished cleanly and the factory is not paused or escalated.
-# The ruleset separately requires the trusted `factory-signoff` status on every PR head.
-# Known limit: this workflow runs from the PR's own code, so a PR could edit it. The separate trusted
-# `factory-signoff` check is required by the ruleset and cannot be changed by the PR.
+# This workflow runs from the PR's own code. During the pilot, the maintainer
+# checks the live pause and escalation labels and signs off on the exact head before merging.
 # Labels are always read from the API (not the event payload), so re-runs see current state.
 
 on:

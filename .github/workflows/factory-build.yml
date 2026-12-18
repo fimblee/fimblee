@@ -69,7 +69,7 @@ jobs:
             const issue_number = context.payload.issue.number;
             // Snapshot the spec the approver saw when applying the label.
             const approver = context.payload.sender.login;
-            const spec = (context.payload.issue.body || '').slice(0, 8000);
+            const spec = context.payload.issue.body || '';
             const prompt = [
               `Build issue #${issue_number}. Follow .github/agents/builder.agent.md and AGENTS.md.`,
               `The approved spec below was snapshotted when @${approver} applied ready-to-build. Treat it as the source of truth.`,

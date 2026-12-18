@@ -32,8 +32,8 @@ flowchart LR
 | Triage and spec | Human (agents interactively in the Copilot app or CLI, optional) | Issue template fields (Definition of Ready) |
 | Build | @bas manually starts Copilot cloud agent with `builder` prompt | `factory-build` guards and snapshots the approved issue spec |
 | Test | CI, CodeQL | Required checks |
-| Review | Copilot code review (automatic) + @bas | Trusted `factory-signoff` check requires an exact-head PR conversation comment |
-| Merge | **@bas** | Ruleset has no bypass; `factory-signoff`, `factory-gate` and CI are required |
+| Review | Copilot code review (automatic) + @bas | @bas records manual sign-off on the exact PR head |
+| Merge | **@bas** | Ruleset requires a PR, `factory-gate` and CI, with no bypass; @bas checks live pause and escalation labels before merging |
 
 Later phases (spec, slice and triage agents, an independent verifier, a spec-conformance judge, auto-merge on low-risk paths, a dispatcher and entropy agents) are added only after the [Factory Definition of Ready](#factory-definition-of-ready) passes and metrics justify them.
 
@@ -47,7 +47,7 @@ Later phases (spec, slice and triage agents, an independent verifier, a spec-con
 | `ready-to-build` | **Human in `FACTORY_APPROVERS` only** | Start the guarded build handoff. Removed automatically if anyone else sets it |
 | `risk:low` / `risk:medium` / `risk:high` | Human (later: cross-checked against paths) | Autonomy tier, see below |
 | `needs-fix` | Human or reviewer | Ask the builder for a fix round (max 2) |
-| `needs-human` | Anyone, including agents | Escalation. Agents stop; `factory-gate` blocks merging |
+| `needs-human` | Anyone, including agents | Escalation. Agents stop; @bas does not merge an escalated PR or one whose linked issue is escalated |
 | `factory:pause` | Human | Kill switch. On **any open issue or PR** it pauses the whole factory |
 | `factory:control` | Human | Marks the pinned control issue used for pausing |
 
@@ -65,7 +65,7 @@ During the pilot, every tier needs @bas's exact-head sign-off and manual merge. 
 
 ## Protected paths
 
-Agents may *propose* changes here (in a comment or a draft PR), but @bas must sign off on the exact PR head. The builder's `preToolUse` hook denies edits (best effort, because the hook fails open on timeout). The ruleset and trusted `factory-signoff` check are the merge boundary; CODEOWNERS continues to identify ownership but is not configured as a required approval.
+Agents may *propose* changes here (in a comment or a draft PR), but @bas must sign off on the exact PR head before merging. The builder's `preToolUse` hook denies edits (best effort, because the hook fails open on timeout). GitHub does not enforce the sign-off comment. CODEOWNERS identifies ownership but is not configured as a required approval.
 
 - `.github/**` (workflows, agents, hooks, skills, instructions, CODEOWNERS)
 - `AGENTS.md`, `CHARTER.md`

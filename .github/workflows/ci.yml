@@ -34,5 +34,3 @@ jobs:
         run: shellcheck scripts/factory/*.sh
       - name: Test protected-path hook
         run: node --test scripts/factory/*.test.mjs
-      - name: Test solo sign-off validation
-        run: node --test scripts/factory/*.test.cjs

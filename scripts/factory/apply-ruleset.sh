@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create or update the "Protect main" ruleset from docs/factory/rulesets/protect-main.json.
-# Run by a repository admin AFTER the CI, CodeQL, dependency-review, factory-gate and factory-signoff workflows
+# Run by a repository admin AFTER the CI, CodeQL, dependency-review and factory-gate workflows
 # have run at least once on a pull request, so the required checks exist.
 #   scripts/factory/apply-ruleset.sh [owner/repo]
 set -euo pipefail
