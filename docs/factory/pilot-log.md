@@ -43,3 +43,5 @@ Run the first three work items through Build and Fix with a human approving each
 | | Cost evidence remains incomplete: Copilot usage is on @bas's account, without separate factory billing or identity. | |
 | | No merge queue, auto-merge or Copilot approvals during the pilot. | |
 | | Known limit: `factory-gate` runs from the PR's own workflow code and its result can be stale. @bas checks live labels before merging. Defer enforced sign-off to a trusted workflow or a separate check publisher before unattended merges. | |
+| 2026-12-18 | Setup applied: factory labels, control issue #6, security settings, `FACTORY_APPROVERS=bas` and the "Protect main" ruleset. Copilot approvals off. Cloud agent firewall on with the default allowlist. | @bas |
+| 2026-12-18 | Workflow approval for Copilot pushes is off for now, so Actions runs on Copilot pushes start without approval. The default `GITHUB_TOKEN` is read-only and Actions cannot approve pull requests. Revisit after the first rehearsal (drill 5). | @bas |
