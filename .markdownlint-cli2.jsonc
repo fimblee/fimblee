@@ -1,0 +1,14 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD060": false,
+    "MD041": false,
+    "MD026": {
+      "punctuation": ".,;:"
+    }
+  },
+  "ignores": [
+    "node_modules/**"
+  ]
+}

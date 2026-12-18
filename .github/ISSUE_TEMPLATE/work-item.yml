@@ -1,0 +1,74 @@
+name: Work item
+description: A bounded change the factory (or a person) can build. Fill in every field; this is the Definition of Ready.
+labels: ["needs-spec"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep it small: one work item should become one focused pull request. A human adds `accepted`, a risk label and finally `ready-to-build`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, and for whom (students, teachers, authors)?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable Given/When/Then statements. For lessons, cover both English and Dutch.
+      placeholder: |
+        - Given ..., when ..., then ...
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-goals
+      description: What this change must not do.
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Affected paths
+      description: Files or folders the change may touch. Anything else is out of scope.
+      placeholder: curriculum/hello-fimblee-spec.md
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Proposed risk tier
+      description: Decided by paths. See docs/factory/README.md#risk-tiers. A human confirms with a risk label.
+      options:
+        - low
+        - medium
+        - high
+    validations:
+      required: true
+  - type: textarea
+    id: test-plan
+    attributes:
+      label: Test plan
+      description: How a reviewer checks it (for example, the check-lesson and verify-language-parity skills, or specific tests).
+    validations:
+      required: true
+  - type: textarea
+    id: value
+    attributes:
+      label: Value hypothesis
+      description: Why this is worth doing, and how we would notice it worked.
+    validations:
+      required: true
+  - type: input
+    id: manual-estimate
+    attributes:
+      label: Estimated hand-authoring time
+      description: Rough hours this would take without the factory. Used for the pilot baseline.
+  - type: textarea
+    id: questions
+    attributes:
+      label: Open questions
+      description: Anything unresolved. Leave empty only if there are none.

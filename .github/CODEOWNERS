@@ -1,0 +1,12 @@
+# Human owner for everything during the pilot. Factory rules (below) are protected paths:
+# agents may propose changes, a human must approve them.
+*                       @bas
+
+# Protected paths
+/.github/               @bas
+/AGENTS.md              @bas
+/CHARTER.md             @bas
+/docs/factory/          @bas
+/scripts/factory/       @bas
+/LICENSE                @bas
+/curriculum/LICENSE.md  @bas

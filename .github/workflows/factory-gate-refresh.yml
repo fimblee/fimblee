@@ -1,0 +1,44 @@
+name: factory-gate-refresh
+
+# Label filters only stop new work. When the factory is paused or an issue escalates to needs-human,
+# re-run factory-gate on every open PR so nothing already in flight can merge.
+
+on:
+  issues:
+    types: [labeled, unlabeled]
+  # Labels on PRs arrive as pull request events. pull_request_target runs from the base branch;
+  # this workflow never checks out PR code.
+  pull_request_target:
+    types: [labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: factory-gate-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: contains(fromJSON('["factory:pause","needs-human"]'), github.event.label.name)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            for (const pr of prs) {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'factory-gate.yml', head_sha: pr.head.sha, per_page: 1 });
+              const run = data.workflow_runs[0];
+              if (!run) { core.warning(`No factory-gate run yet for PR #${pr.number}`); continue; }
+              try {
+                await github.rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
+                core.info(`Re-ran factory-gate for PR #${pr.number} (run ${run.id})`);
+              } catch (e) {
+                core.warning(`Could not re-run factory-gate for PR #${pr.number}: ${e.message}`);
+              }
+            }
